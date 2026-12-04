@@ -238,6 +238,8 @@ function generateReceiptPDF(forms: FormData[], format: BillFormat) {
   const red: [number, number, number] = gajanan ? [192, 57, 43] : brand;
   const dark: [number, number, number] = [25, 25, 25];
   const grey: [number, number, number] = [90, 90, 90];
+  const paleBlue: [number, number, number] = [219, 231, 243];
+  const white: [number, number, number] = [255, 255, 255];
   const put = (value: string, x: number, y: number, size: number, color = dark, bold = true, align: "left" | "center" | "right" = "left", font = "courier") => {
     doc.setTextColor(...color);
     doc.setFont(font, bold ? "bold" : "normal");
@@ -269,30 +271,39 @@ function generateReceiptPDF(forms: FormData[], format: BillFormat) {
 
     // Header
     if (gajanan) {
+      doc.setDrawColor(...brand);
+      doc.setLineWidth(0.7);
+      doc.roundedRect(x, y + 2, contentW, 130, 1.5, 1.5, "S");
       put("|| Shree ||", cx, y + 6, 9, red, true, "center", "times");
       doc.setFillColor(...brand);
-      doc.roundedRect(L, y + 8, right - L, 11, 1, 1, "F");
-      doc.setDrawColor(...red);
-      doc.setLineWidth(0.8);
-      doc.line(L, y + 8, right, y + 8);
-      doc.line(L, y + 19, right, y + 19);
-      put("GAJANAN WEIGHBRIDGE", cx, y + 16, 16, [255, 255, 255], true, "center", "helvetica");
+      doc.rect(L, y + 8, right - L, 16, "F");
+      doc.setFillColor(...red);
+      doc.rect(L, y + 8, 2, 16, "F");
+      put("GAJANAN WEIGHBRIDGE", cx, y + 19, 16, white, true, "center", "helvetica");
     } else {
       put("|| Shree ||", cx, y + 6, 9, red, true, "center", "times");
       put("S.S. DHARMKATA", cx, y + 14, 20, brand, true, "center", "helvetica");
     }
     const address = gajanan ? GAJANAN_ADDRESS : LOCATIONS[form.location || "shegaon"].address;
-    put(address, cx, y + (gajanan ? 24 : 20), 9, dark, true, "center");
-    put(`MOB. NO. ${gajanan ? GAJANAN_MOB : "9970041700"}  |  24/7 AVAILABLE`, cx, y + (gajanan ? 29 : 25), 9, red, true, "center");
+    put(address, cx, y + (gajanan ? 30 : 20), 9, dark, true, "center");
+    put(`MOB. NO. ${gajanan ? GAJANAN_MOB : "9970041700"}  |  24/7 AVAILABLE`, cx, y + (gajanan ? 35 : 25), 9, gajanan ? brand : red, true, "center");
     const sectionOffset = gajanan ? 4 : 0;
-    dotted(y + 29 + sectionOffset, L, right);
+    if (gajanan) {
+      doc.setFillColor(...paleBlue);
+      doc.rect(L, y + 37, right - L, 19, "F");
+      doc.setDrawColor(...brand);
+      doc.setLineWidth(0.4);
+      doc.line(L, y + 56, right, y + 56);
+    } else {
+      dotted(y + 29 + sectionOffset, L, right);
+    }
 
     // Meta
     pair("RST NO", form.no, L, y + 37 + sectionOffset, 24, 15);
     pair("VEHICLE NO", form.vehicleNo, R, y + 37 + sectionOffset, 26, 14);
     pair("CUSTOMER", form.ms, L, y + 45 + sectionOffset, 24, 11);
     pair("DATE", formatDate(form.date), R, y + 45 + sectionOffset, 26, 11);
-    dotted(y + 50 + sectionOffset, L, right);
+    if (!gajanan) dotted(y + 50 + sectionOffset, L, right);
 
     // Weights
     const gross = getWeightValue(form.grossWeight);
@@ -306,24 +317,52 @@ function generateReceiptPDF(forms: FormData[], format: BillFormat) {
     const date = formatDate(form.date);
     rows.forEach(([label, value, time], i) => {
       const ry = y + 60 + sectionOffset + i * 10;
-      put(`${label}:`, L, ry, 10, grey, true);
-      put(value || "", L + 50, ry, 18, i === 2 ? brand : dark, true, "right");
-      put("kg", L + 52, ry, 10, grey, true);
-      if (i < 2) put(`Date: ${date}   Time: ${time}`, R, ry, 10, dark, true);
+      if (gajanan) {
+        const rowColor = i === 2 ? brand : paleBlue;
+        const textColor = i === 2 ? white : brand;
+        doc.setFillColor(...rowColor);
+        doc.rect(L, ry - 5, right - L, 9, "F");
+        put(`${label}:`, L + 3, ry, 9, textColor, true);
+        put(value || "", L + 64, ry, 16, textColor, true, "right");
+        put("kg", L + 66, ry, 9, textColor, true);
+        if (i < 2) put(`Date: ${date}   Time: ${time}`, R, ry, 8.5, brand, true);
+        if (i === 2 && net) put(`${net.split("").map((d) => DIGIT_WORDS[+d]).join(" ")} kg`, R, ry, 8, white, true);
+      } else {
+        put(`${label}:`, L, ry, 10, grey, true);
+        put(value || "", L + 50, ry, 18, i === 2 ? brand : dark, true, "right");
+        put("kg", L + 52, ry, 10, grey, true);
+        if (i < 2) put(`Date: ${date}   Time: ${time}`, R, ry, 10, dark, true);
+      }
     });
-    if (net) put(`${net.split("").map((d) => DIGIT_WORDS[+d]).join(" ")} kg`, R, y + 80 + sectionOffset, 10, dark, true);
-    dotted(y + 86 + sectionOffset, L, right);
+    if (!gajanan && net) put(`${net.split("").map((d) => DIGIT_WORDS[+d]).join(" ")} kg`, R, y + 80 + sectionOffset, 10, dark, true);
+    if (gajanan) {
+      doc.setDrawColor(...brand);
+      doc.setLineWidth(0.4);
+      doc.line(L, y + 90 + sectionOffset, right, y + 90 + sectionOffset);
+      doc.setFillColor(...paleBlue);
+      doc.rect(L, y + 90 + sectionOffset, right - L, 12, "F");
+    } else {
+      dotted(y + 86 + sectionOffset, L, right);
+    }
 
     // Charges
     pair("Charges(1)", `Rs. ${form.rs || ""}`, L, y + 95 + sectionOffset, 24, 11);
     pair("Charges(total)", `Rs. ${form.receivedRs || form.rs || ""}`, R, y + 95 + sectionOffset, 32, 11);
-    dotted(y + 100 + sectionOffset, L, right);
+    if (gajanan) {
+      doc.setDrawColor(...brand);
+      doc.setLineWidth(0.4);
+      doc.line(L, y + 104 + sectionOffset, right, y + 104 + sectionOffset);
+      doc.setFillColor(...paleBlue);
+      doc.rect(L, y + 108 + sectionOffset, right - L, 15, "F");
+    } else {
+      dotted(y + 100 + sectionOffset, L, right);
+    }
 
     // Footer
-    put("OPERATOR'S SIGNATURE :", L, y + 113 + sectionOffset, 10, grey, true);
+    put("OPERATOR'S SIGNATURE :", L, y + 113 + sectionOffset, 10, gajanan ? brand : grey, true);
     dotted(y + 113 + sectionOffset, L + 50, L + 95);
-    put("VISIT AGAIN", right, y + 113 + sectionOffset, 10, dark, true, "right");
-    dotted(y + 118 + sectionOffset, L, right);
+    put("VISIT AGAIN", right, y + 113 + sectionOffset, 10, gajanan ? brand : dark, true, "right");
+    if (!gajanan) dotted(y + 118 + sectionOffset, L, right);
     put("Please check weight. No responsibility accepted once carrier leaves the weighbridge.", cx, y + 124 + sectionOffset, 7.5, red, true, "center", "helvetica");
   });
   doc.save(gajanan ? "Gajanan_Weighbridge_Receipts.pdf" : "SS_Dharmkata_Receipts.pdf");
